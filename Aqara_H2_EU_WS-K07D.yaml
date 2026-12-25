@@ -1,683 +1,460 @@
 blueprint:
-  name: Aqara H2 EU WS-K07D
+  name: Aqara H2 EU – włącznik (Zigbee2MQTT)
   description: >-
-    Aqara H2 EU WS-K07D (Zigbee2MQTT). Per każdy przycisk wybierasz tryb:
-    Toggle / CCT Color / RGB Color / Brightness Cycle / Custom / Wyłączony.
-    Tryby CCT, RGB i Brightness automatycznie obsługują wzorzec "was-on restore":
-    jeśli światło było wyłączone, zostaje włączone na 1 s (żeby ustawić kolor/jasność),
-    a następnie wraca do stanu wyłączonego.
+    Steruje światłami z włącznika **Aqara H2 EU** (WS-K07D / WS-K07E) przez Zigbee2MQTT.
+
+
+    1. Wybierz włącznik.
+
+    2. Rozwiń przycisk i wybierz, co ma robić. Pojawią się tylko potrzebne ustawienia.
+
+
+    Zmiana bieli, koloru lub jasności nie zapala świateł na stałe: te, które były
+    zgaszone, po sekundzie znów gasną, już z nowym ustawieniem.
+
+
+    Masz kilka żarówek? Połącz je w grupę w Zigbee2MQTT, żeby reagowały naraz.
+    Jeśli po włączeniu grupy wszystkie mają tę samą jasność, zobacz
+    [rozszerzenie „włącz bez jasności”](https://github.com/NatanE6/Bluprints#zigbee2mqtt-extension-plain-turn-on).
   domain: automation
+  author: NatanE6
   source_url: https://github.com/NatanE6/Bluprints/blob/main/Aqara_H2_EU_WS-K07D.yaml
+  homeassistant:
+    min_version: 2026.11.0
   input:
-    mqtt_action_topic:
-      name: Topic MQTT – action
-      description: "Np. zigbee2mqtt/TWOJE_URZADZENIE/action"
-      default: zigbee2mqtt/YOUR_DEVICE/action
-      selector:
-        text: {}
+    section_switch:
+      name: Włącznik
+      icon: mdi:light-switch
+      input:
+        switch_device:
+          name: Który włącznik?
+          description: >-
+            Lista pokazuje włączniki Aqara H2 dodane przez Zigbee2MQTT.
+            Nie ma Twojego? Zostaw puste i wpisz temat MQTT poniżej.
+          default: ""
+          selector:
+            device:
+              filter:
+                - integration: mqtt
+                  model_id: WS-K07E
+                - integration: mqtt
+                  model_id: WS-K07D
+        mqtt_action_topic:
+          name: Temat MQTT
+          description: >-
+            Tylko gdy nie wybierasz włącznika z listy. Wpisz `zigbee2mqtt/NAZWA/action`,
+            gdzie NAZWA to nazwa włącznika w Zigbee2MQTT.
+          default: zigbee2mqtt/YOUR_DEVICE/action
+          visible:
+            field: switch_device
+            operator: not_exists
+          selector:
+            text: {}
 
     section_top_single:
-      name: "GÓRA – single (single_up)"
+      name: Górny przycisk – kliknięcie
       icon: mdi:arrow-up-bold
       collapsed: true
       input:
         top_single_mode:
-          name: Tryb
+          name: Co ma robić?
           default: disabled
-          selector:
+          selector: &tryby
             select:
               mode: list
               options:
-                - label: "Wyłączony (nic)"
+                - label: Nic
                   value: disabled
-                - label: "Toggle (włącz / wyłącz)"
+                - label: Włącz / wyłącz światła
                   value: toggle
-                - label: "CCT Color (temperatura barwowa)"
+                - label: Ustaw biel (ciepła, dzienna, zimna)
                   value: cct
-                - label: "RGB Color (kolor)"
+                - label: Ustaw kolor
                   value: rgb
-                - label: "Brightness Cycle (cykl jasności)"
+                - label: Zmień jasność (20% → 60% → 100%)
                   value: brightness_cycle
-                - label: "Custom action (dowolna akcja)"
+                - label: Własna akcja
                   value: custom
         top_single_lights:
-          name: "Światła  [Toggle / CCT / RGB / Brightness]"
+          name: Światła
+          description: Którymi światłami steruje ten przycisk.
           default: []
+          visible:
+            field: top_single_mode
+            operator: in
+            value: [toggle, cct, rgb, brightness_cycle]
+          selector: &swiatla
+            entity:
+              multiple: true
+              filter:
+                - domain: light
+        top_single_cct_preset:
+          name: Jaka biel?
+          default: warm
+          visible:
+            field: top_single_mode
+            value: cct
+          selector: &biel
+            select:
+              mode: list
+              options:
+                - label: Ciepła (najcieplejsza, jaką mają żarówki)
+                  value: warm
+                - label: Dzienna (4000 K)
+                  value: neutral
+                - label: Zimna (5800 K)
+                  value: cool
+                - label: Własna
+                  value: custom
+        top_single_cct_kelvin:
+          name: Własna barwa bieli
+          default: 2700
+          visible:
+            - field: top_single_mode
+              value: cct
+            - field: top_single_cct_preset
+              value: custom
+          selector: &kelwiny
+            color_temp:
+              unit: kelvin
+              min: 2000
+              max: 6500
+        top_single_rgb:
+          name: Jaki kolor?
+          default: [255, 255, 255]
+          visible:
+            field: top_single_mode
+            value: rgb
           selector:
+            color_rgb: {}
+        top_single_group:
+          name: Wspólna grupa (opcjonalnie)
+          description: >-
+            Gdy wyżej są dwa światła lub więcej: wybierz grupę Zigbee złożoną z dokładnie
+            tych samych żarówek. Zmiana pójdzie jedną komendą i wszystkie zareagują naraz.
+          default: ""
+          visible:
+            field: top_single_mode
+            operator: in
+            value: [cct, rgb, brightness_cycle]
+          selector: &grupa
             entity:
               filter:
                 - domain: light
-              multiple: true
-        top_single_cct_preset:
-          name: "CCT – preset barwy  [tylko tryb CCT]"
-          default: warm
-          selector:
-            select:
-              mode: list
-              options:
-                - label: "Ciepły (najcieplejszy dostępny przez żarówkę)"
-                  value: warm
-                - label: "Dzienny (4000 K)"
-                  value: neutral
-                - label: "Zimny (5800 K)"
-                  value: cool
-                - label: "Własny (wpisz Kelwiny poniżej)"
-                  value: custom
-        top_single_cct_kelvin:
-          name: "CCT – Kelwiny  [tylko preset: Własny]"
-          default: 2700
-          selector:
-            number:
-              min: 2000
-              max: 6500
-              step: 100
-              unit_of_measurement: K
-              mode: slider
-        top_single_rgb:
-          name: "RGB – kolor  [tylko tryb RGB]"
-          default: [255, 255, 255]
-          selector:
-            color_rgb: {}
         top_single_custom:
-          name: "Custom – akcja  [tylko tryb Custom]"
+          name: Co wykonać?
           default: []
+          visible:
+            field: top_single_mode
+            value: custom
           selector:
             action: {}
 
     section_bottom_single:
-      name: "DÓŁ – single (single_down)"
+      name: Dolny przycisk – kliknięcie
       icon: mdi:arrow-down-bold
       collapsed: true
       input:
         bottom_single_mode:
-          name: Tryb
+          name: Co ma robić?
           default: disabled
-          selector:
-            select:
-              mode: list
-              options:
-                - label: "Wyłączony (nic)"
-                  value: disabled
-                - label: "Toggle (włącz / wyłącz)"
-                  value: toggle
-                - label: "CCT Color (temperatura barwowa)"
-                  value: cct
-                - label: "RGB Color (kolor)"
-                  value: rgb
-                - label: "Brightness Cycle (cykl jasności)"
-                  value: brightness_cycle
-                - label: "Custom action (dowolna akcja)"
-                  value: custom
+          selector: *tryby
         bottom_single_lights:
-          name: "Światła  [Toggle / CCT / RGB / Brightness]"
+          name: Światła
+          description: Którymi światłami steruje ten przycisk.
           default: []
-          selector:
-            entity:
-              domain: light
-              multiple: true
+          visible:
+            field: bottom_single_mode
+            operator: in
+            value: [toggle, cct, rgb, brightness_cycle]
+          selector: *swiatla
         bottom_single_cct_preset:
-          name: "CCT – preset barwy  [tylko tryb CCT]"
+          name: Jaka biel?
           default: warm
-          selector:
-            select:
-              mode: list
-              options:
-                - label: "Ciepły (najcieplejszy dostępny przez żarówkę)"
-                  value: warm
-                - label: "Dzienny (4000 K)"
-                  value: neutral
-                - label: "Zimny (5800 K)"
-                  value: cool
-                - label: "Własny (wpisz Kelwiny poniżej)"
-                  value: custom
+          visible:
+            field: bottom_single_mode
+            value: cct
+          selector: *biel
         bottom_single_cct_kelvin:
-          name: "CCT – Kelwiny  [tylko preset: Własny]"
+          name: Własna barwa bieli
           default: 2700
-          selector:
-            number:
-              min: 2000
-              max: 6500
-              step: 100
-              unit_of_measurement: K
-              mode: slider
+          visible:
+            - field: bottom_single_mode
+              value: cct
+            - field: bottom_single_cct_preset
+              value: custom
+          selector: *kelwiny
         bottom_single_rgb:
-          name: "RGB – kolor  [tylko tryb RGB]"
+          name: Jaki kolor?
           default: [255, 255, 255]
+          visible:
+            field: bottom_single_mode
+            value: rgb
           selector:
             color_rgb: {}
+        bottom_single_group:
+          name: Wspólna grupa (opcjonalnie)
+          description: >-
+            Gdy wyżej są dwa światła lub więcej: wybierz grupę Zigbee złożoną z dokładnie
+            tych samych żarówek. Zmiana pójdzie jedną komendą i wszystkie zareagują naraz.
+          default: ""
+          visible:
+            field: bottom_single_mode
+            operator: in
+            value: [cct, rgb, brightness_cycle]
+          selector: *grupa
         bottom_single_custom:
-          name: "Custom – akcja  [tylko tryb Custom]"
+          name: Co wykonać?
           default: []
+          visible:
+            field: bottom_single_mode
+            value: custom
           selector:
             action: {}
 
     section_bottom_double:
-      name: "DÓŁ – double (double_down)"
+      name: Dolny przycisk – podwójne kliknięcie
       icon: mdi:gesture-double-tap
       collapsed: true
       input:
         bottom_double_mode:
-          name: Tryb
+          name: Co ma robić?
           default: disabled
-          selector:
-            select:
-              mode: list
-              options:
-                - label: "Wyłączony (nic)"
-                  value: disabled
-                - label: "Toggle (włącz / wyłącz)"
-                  value: toggle
-                - label: "CCT Color (temperatura barwowa)"
-                  value: cct
-                - label: "RGB Color (kolor)"
-                  value: rgb
-                - label: "Brightness Cycle (cykl jasności)"
-                  value: brightness_cycle
-                - label: "Custom action (dowolna akcja)"
-                  value: custom
+          selector: *tryby
         bottom_double_lights:
-          name: "Światła  [Toggle / CCT / RGB / Brightness]"
+          name: Światła
+          description: Którymi światłami steruje ten przycisk.
           default: []
-          selector:
-            entity:
-              domain: light
-              multiple: true
+          visible:
+            field: bottom_double_mode
+            operator: in
+            value: [toggle, cct, rgb, brightness_cycle]
+          selector: *swiatla
         bottom_double_cct_preset:
-          name: "CCT – preset barwy  [tylko tryb CCT]"
+          name: Jaka biel?
           default: warm
-          selector:
-            select:
-              mode: list
-              options:
-                - label: "Ciepły (najcieplejszy dostępny przez żarówkę)"
-                  value: warm
-                - label: "Dzienny (4000 K)"
-                  value: neutral
-                - label: "Zimny (5800 K)"
-                  value: cool
-                - label: "Własny (wpisz Kelwiny poniżej)"
-                  value: custom
+          visible:
+            field: bottom_double_mode
+            value: cct
+          selector: *biel
         bottom_double_cct_kelvin:
-          name: "CCT – Kelwiny  [tylko preset: Własny]"
+          name: Własna barwa bieli
           default: 2700
-          selector:
-            number:
-              min: 2000
-              max: 6500
-              step: 100
-              unit_of_measurement: K
-              mode: slider
+          visible:
+            - field: bottom_double_mode
+              value: cct
+            - field: bottom_double_cct_preset
+              value: custom
+          selector: *kelwiny
         bottom_double_rgb:
-          name: "RGB – kolor  [tylko tryb RGB]"
+          name: Jaki kolor?
           default: [255, 255, 255]
+          visible:
+            field: bottom_double_mode
+            value: rgb
           selector:
             color_rgb: {}
+        bottom_double_group:
+          name: Wspólna grupa (opcjonalnie)
+          description: >-
+            Gdy wyżej są dwa światła lub więcej: wybierz grupę Zigbee złożoną z dokładnie
+            tych samych żarówek. Zmiana pójdzie jedną komendą i wszystkie zareagują naraz.
+          default: ""
+          visible:
+            field: bottom_double_mode
+            operator: in
+            value: [cct, rgb, brightness_cycle]
+          selector: *grupa
         bottom_double_custom:
-          name: "Custom – akcja  [tylko tryb Custom]"
+          name: Co wykonać?
           default: []
+          visible:
+            field: bottom_double_mode
+            value: custom
           selector:
             action: {}
 
     section_bottom_hold:
-      name: "DÓŁ – hold (hold_down)"
+      name: Dolny przycisk – przytrzymanie
       icon: mdi:gesture-tap-hold
       collapsed: true
       input:
         bottom_hold_mode:
-          name: Tryb
+          name: Co ma robić?
           default: disabled
-          selector:
-            select:
-              mode: list
-              options:
-                - label: "Wyłączony (nic)"
-                  value: disabled
-                - label: "Toggle (włącz / wyłącz)"
-                  value: toggle
-                - label: "CCT Color (temperatura barwowa)"
-                  value: cct
-                - label: "RGB Color (kolor)"
-                  value: rgb
-                - label: "Brightness Cycle (cykl jasności)"
-                  value: brightness_cycle
-                - label: "Custom action (dowolna akcja)"
-                  value: custom
+          selector: *tryby
         bottom_hold_lights:
-          name: "Światła  [Toggle / CCT / RGB / Brightness]"
+          name: Światła
+          description: Którymi światłami steruje ten przycisk.
           default: []
-          selector:
-            entity:
-              domain: light
-              multiple: true
+          visible:
+            field: bottom_hold_mode
+            operator: in
+            value: [toggle, cct, rgb, brightness_cycle]
+          selector: *swiatla
         bottom_hold_cct_preset:
-          name: "CCT – preset barwy  [tylko tryb CCT]"
+          name: Jaka biel?
           default: warm
-          selector:
-            select:
-              mode: list
-              options:
-                - label: "Ciepły (najcieplejszy dostępny przez żarówkę)"
-                  value: warm
-                - label: "Dzienny (4000 K)"
-                  value: neutral
-                - label: "Zimny (5800 K)"
-                  value: cool
-                - label: "Własny (wpisz Kelwiny poniżej)"
-                  value: custom
+          visible:
+            field: bottom_hold_mode
+            value: cct
+          selector: *biel
         bottom_hold_cct_kelvin:
-          name: "CCT – Kelwiny  [tylko preset: Własny]"
+          name: Własna barwa bieli
           default: 2700
-          selector:
-            number:
-              min: 2000
-              max: 6500
-              step: 100
-              unit_of_measurement: K
-              mode: slider
+          visible:
+            - field: bottom_hold_mode
+              value: cct
+            - field: bottom_hold_cct_preset
+              value: custom
+          selector: *kelwiny
         bottom_hold_rgb:
-          name: "RGB – kolor  [tylko tryb RGB]"
+          name: Jaki kolor?
           default: [255, 255, 255]
+          visible:
+            field: bottom_hold_mode
+            value: rgb
           selector:
             color_rgb: {}
+        bottom_hold_group:
+          name: Wspólna grupa (opcjonalnie)
+          description: >-
+            Gdy wyżej są dwa światła lub więcej: wybierz grupę Zigbee złożoną z dokładnie
+            tych samych żarówek. Zmiana pójdzie jedną komendą i wszystkie zareagują naraz.
+          default: ""
+          visible:
+            field: bottom_hold_mode
+            operator: in
+            value: [cct, rgb, brightness_cycle]
+          selector: *grupa
         bottom_hold_custom:
-          name: "Custom – akcja  [tylko tryb Custom]"
+          name: Co wykonać?
           default: []
+          visible:
+            field: bottom_hold_mode
+            value: custom
           selector:
             action: {}
 
+# restart: szybkie kolejne klikniecie dziala od razu, nie czeka na poprzednie.
 mode: restart
 max_exceeded: silent
 
-trigger:
-  - platform: mqtt
+trigger_variables:
+  wlacznik: !input switch_device
+
+triggers:
+  - trigger: mqtt
+    id: temat
+    enabled: "{{ not wlacznik }}"
     topic: !input mqtt_action_topic
+  # Temat wyzwalacza nie moze zalezec od urzadzenia, wiec nazwe sprawdza warunek nizej.
+  - trigger: mqtt
+    id: urzadzenie
+    enabled: "{{ wlacznik | length > 0 }}"
+    topic: zigbee2mqtt/+/action
 
 variables:
-  action: >-
+  wlacznik: !input switch_device
+  klikniecie: >-
     {% set pj = trigger.payload_json if trigger.payload_json is defined else {} %}
-    {% if pj is mapping and 'action' in pj %}
-      {{ (pj.action | string) | lower }}
-    {% else %}
-      {{ (trigger.payload | default('') | string) | lower }}
-    {% endif %}
+    {% if pj is mapping and 'action' in pj %}{{ pj.action | string | lower }}
+    {%- else %}{{ trigger.payload | default('') | string | lower }}{% endif %}
+  przyciski:
+    single_up:
+      tryb: !input top_single_mode
+      swiatla: !input top_single_lights
+      grupa: !input top_single_group
+      biel: !input top_single_cct_preset
+      kelwiny: !input top_single_cct_kelvin
+      rgb: !input top_single_rgb
+    single_down:
+      tryb: !input bottom_single_mode
+      swiatla: !input bottom_single_lights
+      grupa: !input bottom_single_group
+      biel: !input bottom_single_cct_preset
+      kelwiny: !input bottom_single_cct_kelvin
+      rgb: !input bottom_single_rgb
+    double_down:
+      tryb: !input bottom_double_mode
+      swiatla: !input bottom_double_lights
+      grupa: !input bottom_double_group
+      biel: !input bottom_double_cct_preset
+      kelwiny: !input bottom_double_cct_kelvin
+      rgb: !input bottom_double_rgb
+    hold_down:
+      tryb: !input bottom_hold_mode
+      swiatla: !input bottom_hold_lights
+      grupa: !input bottom_hold_group
+      biel: !input bottom_hold_cct_preset
+      kelwiny: !input bottom_hold_cct_kelvin
+      rgb: !input bottom_hold_rgb
 
-condition: []
+# Sprawdzane przed restartem, wiec np. "release_down" po przytrzymaniu nie przerywa akcji.
+conditions:
+  - alias: To ten włącznik
+    condition: template
+    value_template: >-
+      {{ trigger.id != 'urzadzenie'
+         or trigger.topic == 'zigbee2mqtt/' ~ device_attr(wlacznik, 'name') ~ '/action' }}
+  - alias: Ten przycisk coś robi
+    condition: template
+    value_template: "{{ klikniecie in przyciski and przyciski[klikniecie].tryb != 'disabled' }}"
 
-action:
+actions:
+  - variables:
+      p: "{{ przyciski[klikniecie] }}"
   - choose:
-      - conditions: "{{ action == 'single_up' }}"
+      - alias: Włącz / wyłącz
+        conditions: "{{ p.tryb == 'toggle' }}"
         sequence:
-          - variables:
-              _mode: !input top_single_mode
-              _lights: !input top_single_lights
-              _cct_preset: !input top_single_cct_preset
-              _cct_k_in: !input top_single_cct_kelvin
-          - choose:
-              - conditions: "{{ _mode == 'toggle' }}"
-                sequence:
-                  - action: light.toggle
-                    target:
-                      entity_id: !input top_single_lights
-              - conditions: "{{ _mode == 'cct' }}"
-                sequence:
-                  - variables:
-                      _was_off: >-
-                        {{ expand(_lights) | selectattr('state','eq','off')
-                           | map(attribute='entity_id') | list }}
-                      _cct_k: >-
-                        {% if _cct_preset == 'warm' %}
-                          {% set max_m = expand(_lights)
-                             | map(attribute='attributes.max_mireds')
-                             | select('number') | list %}
-                          {{ (1000000 / (max_m | max if max_m | length > 0 else 500)) | int }}
-                        {% elif _cct_preset == 'neutral' %}
-                          4000
-                        {% elif _cct_preset == 'cool' %}
-                          5800
-                        {% else %}
-                          {{ _cct_k_in | int(2700) }}
-                        {% endif %}
-                  - action: light.turn_on
-                    target:
-                      entity_id: !input top_single_lights
-                    data:
-                      color_temp_kelvin: "{{ _cct_k | int }}"
-                  - delay: "00:00:01"
-                  - if:
-                      - condition: template
-                        value_template: "{{ _was_off | length > 0 }}"
-                    then:
-                      - action: light.turn_off
-                        target:
-                          entity_id: "{{ _was_off }}"
-              - conditions: "{{ _mode == 'rgb' }}"
-                sequence:
-                  - variables:
-                      _was_off: >-
-                        {{ expand(_lights) | selectattr('state','eq','off')
-                           | map(attribute='entity_id') | list }}
-                  - action: light.turn_on
-                    target:
-                      entity_id: !input top_single_lights
-                    data:
-                      rgb_color: !input top_single_rgb
-                  - delay: "00:00:01"
-                  - if:
-                      - condition: template
-                        value_template: "{{ _was_off | length > 0 }}"
-                    then:
-                      - action: light.turn_off
-                        target:
-                          entity_id: "{{ _was_off }}"
-              - conditions: "{{ _mode == 'brightness_cycle' }}"
-                sequence:
-                  - variables:
-                      _was_off: >-
-                        {{ expand(_lights) | selectattr('state','eq','off')
-                           | map(attribute='entity_id') | list }}
-                      _next_pct: >-
-                        {% set on_lights = expand(_lights) | selectattr('state','eq','on') | list %}
-                        {% set bri = on_lights[0].attributes.brightness | int
-                           if (on_lights and on_lights[0].attributes.brightness is not none)
-                           else 0 %}
-                        {% set p = bri * 100 // 255 %}
-                        {% if p < 30 %}60{% elif p < 80 %}100{% else %}20{% endif %}
-                  - action: light.turn_on
-                    target:
-                      entity_id: !input top_single_lights
-                    data:
-                      brightness_pct: "{{ _next_pct | int }}"
-                  - delay: "00:00:01"
-                  - if:
-                      - condition: template
-                        value_template: "{{ _was_off | length > 0 }}"
-                    then:
-                      - action: light.turn_off
-                        target:
-                          entity_id: "{{ _was_off }}"
-              - conditions: "{{ _mode == 'custom' }}"
-                sequence: !input top_single_custom
-            default: []
-
-      - conditions: "{{ action == 'single_down' }}"
-        sequence:
-          - variables:
-              _mode: !input bottom_single_mode
-              _lights: !input bottom_single_lights
-              _cct_preset: !input bottom_single_cct_preset
-              _cct_k_in: !input bottom_single_cct_kelvin
-          - choose:
-              - conditions: "{{ _mode == 'toggle' }}"
-                sequence:
-                  - action: light.toggle
-                    target:
-                      entity_id: !input bottom_single_lights
-              - conditions: "{{ _mode == 'cct' }}"
-                sequence:
-                  - variables:
-                      _was_off: >-
-                        {{ expand(_lights) | selectattr('state','eq','off')
-                           | map(attribute='entity_id') | list }}
-                      _cct_k: >-
-                        {% if _cct_preset == 'warm' %}
-                          {% set max_m = expand(_lights)
-                             | map(attribute='attributes.max_mireds')
-                             | select('number') | list %}
-                          {{ (1000000 / (max_m | max if max_m | length > 0 else 500)) | int }}
-                        {% elif _cct_preset == 'neutral' %}
-                          4000
-                        {% elif _cct_preset == 'cool' %}
-                          5800
-                        {% else %}
-                          {{ _cct_k_in | int(2700) }}
-                        {% endif %}
-                  - action: light.turn_on
-                    target:
-                      entity_id: !input bottom_single_lights
-                    data:
-                      color_temp_kelvin: "{{ _cct_k | int }}"
-                  - delay: "00:00:01"
-                  - if:
-                      - condition: template
-                        value_template: "{{ _was_off | length > 0 }}"
-                    then:
-                      - action: light.turn_off
-                        target:
-                          entity_id: "{{ _was_off }}"
-              - conditions: "{{ _mode == 'rgb' }}"
-                sequence:
-                  - variables:
-                      _was_off: >-
-                        {{ expand(_lights) | selectattr('state','eq','off')
-                           | map(attribute='entity_id') | list }}
-                  - action: light.turn_on
-                    target:
-                      entity_id: !input bottom_single_lights
-                    data:
-                      rgb_color: !input bottom_single_rgb
-                  - delay: "00:00:01"
-                  - if:
-                      - condition: template
-                        value_template: "{{ _was_off | length > 0 }}"
-                    then:
-                      - action: light.turn_off
-                        target:
-                          entity_id: "{{ _was_off }}"
-              - conditions: "{{ _mode == 'brightness_cycle' }}"
-                sequence:
-                  - variables:
-                      _was_off: >-
-                        {{ expand(_lights) | selectattr('state','eq','off')
-                           | map(attribute='entity_id') | list }}
-                      _next_pct: >-
-                        {% set on_lights = expand(_lights) | selectattr('state','eq','on') | list %}
-                        {% set bri = on_lights[0].attributes.brightness | int
-                           if (on_lights and on_lights[0].attributes.brightness is not none)
-                           else 0 %}
-                        {% set p = bri * 100 // 255 %}
-                        {% if p < 30 %}60{% elif p < 80 %}100{% else %}20{% endif %}
-                  - action: light.turn_on
-                    target:
-                      entity_id: !input bottom_single_lights
-                    data:
-                      brightness_pct: "{{ _next_pct | int }}"
-                  - delay: "00:00:01"
-                  - if:
-                      - condition: template
-                        value_template: "{{ _was_off | length > 0 }}"
-                    then:
-                      - action: light.turn_off
-                        target:
-                          entity_id: "{{ _was_off }}"
-              - conditions: "{{ _mode == 'custom' }}"
-                sequence: !input bottom_single_custom
-            default: []
-
-      - conditions: "{{ action == 'double_down' }}"
-        sequence:
-          - variables:
-              _mode: !input bottom_double_mode
-              _lights: !input bottom_double_lights
-              _cct_preset: !input bottom_double_cct_preset
-              _cct_k_in: !input bottom_double_cct_kelvin
-          - choose:
-              - conditions: "{{ _mode == 'toggle' }}"
-                sequence:
-                  - action: light.toggle
-                    target:
-                      entity_id: !input bottom_double_lights
-              - conditions: "{{ _mode == 'cct' }}"
-                sequence:
-                  - variables:
-                      _was_off: >-
-                        {{ expand(_lights) | selectattr('state','eq','off')
-                           | map(attribute='entity_id') | list }}
-                      _cct_k: >-
-                        {% if _cct_preset == 'warm' %}
-                          {% set max_m = expand(_lights)
-                             | map(attribute='attributes.max_mireds')
-                             | select('number') | list %}
-                          {{ (1000000 / (max_m | max if max_m | length > 0 else 500)) | int }}
-                        {% elif _cct_preset == 'neutral' %}
-                          4000
-                        {% elif _cct_preset == 'cool' %}
-                          5800
-                        {% else %}
-                          {{ _cct_k_in | int(2700) }}
-                        {% endif %}
-                  - action: light.turn_on
-                    target:
-                      entity_id: !input bottom_double_lights
-                    data:
-                      color_temp_kelvin: "{{ _cct_k | int }}"
-                  - delay: "00:00:01"
-                  - if:
-                      - condition: template
-                        value_template: "{{ _was_off | length > 0 }}"
-                    then:
-                      - action: light.turn_off
-                        target:
-                          entity_id: "{{ _was_off }}"
-              - conditions: "{{ _mode == 'rgb' }}"
-                sequence:
-                  - variables:
-                      _was_off: >-
-                        {{ expand(_lights) | selectattr('state','eq','off')
-                           | map(attribute='entity_id') | list }}
-                  - action: light.turn_on
-                    target:
-                      entity_id: !input bottom_double_lights
-                    data:
-                      rgb_color: !input bottom_double_rgb
-                  - delay: "00:00:01"
-                  - if:
-                      - condition: template
-                        value_template: "{{ _was_off | length > 0 }}"
-                    then:
-                      - action: light.turn_off
-                        target:
-                          entity_id: "{{ _was_off }}"
-              - conditions: "{{ _mode == 'brightness_cycle' }}"
-                sequence:
-                  - variables:
-                      _was_off: >-
-                        {{ expand(_lights) | selectattr('state','eq','off')
-                           | map(attribute='entity_id') | list }}
-                      _next_pct: >-
-                        {% set on_lights = expand(_lights) | selectattr('state','eq','on') | list %}
-                        {% set bri = on_lights[0].attributes.brightness | int
-                           if (on_lights and on_lights[0].attributes.brightness is not none)
-                           else 0 %}
-                        {% set p = bri * 100 // 255 %}
-                        {% if p < 30 %}60{% elif p < 80 %}100{% else %}20{% endif %}
-                  - action: light.turn_on
-                    target:
-                      entity_id: !input bottom_double_lights
-                    data:
-                      brightness_pct: "{{ _next_pct | int }}"
-                  - delay: "00:00:01"
-                  - if:
-                      - condition: template
-                        value_template: "{{ _was_off | length > 0 }}"
-                    then:
-                      - action: light.turn_off
-                        target:
-                          entity_id: "{{ _was_off }}"
-              - conditions: "{{ _mode == 'custom' }}"
-                sequence: !input bottom_double_custom
-            default: []
-
-      - conditions: "{{ action == 'hold_down' }}"
-        sequence:
-          - variables:
-              _mode: !input bottom_hold_mode
-              _lights: !input bottom_hold_lights
-              _cct_preset: !input bottom_hold_cct_preset
-              _cct_k_in: !input bottom_hold_cct_kelvin
-          - choose:
-              - conditions: "{{ _mode == 'toggle' }}"
-                sequence:
-                  - action: light.toggle
-                    target:
-                      entity_id: !input bottom_hold_lights
-              - conditions: "{{ _mode == 'cct' }}"
-                sequence:
-                  - variables:
-                      _was_off: >-
-                        {{ expand(_lights) | selectattr('state','eq','off')
-                           | map(attribute='entity_id') | list }}
-                      _cct_k: >-
-                        {% if _cct_preset == 'warm' %}
-                          {% set max_m = expand(_lights)
-                             | map(attribute='attributes.max_mireds')
-                             | select('number') | list %}
-                          {{ (1000000 / (max_m | max if max_m | length > 0 else 500)) | int }}
-                        {% elif _cct_preset == 'neutral' %}
-                          4000
-                        {% elif _cct_preset == 'cool' %}
-                          5800
-                        {% else %}
-                          {{ _cct_k_in | int(2700) }}
-                        {% endif %}
-                  - action: light.turn_on
-                    target:
-                      entity_id: !input bottom_hold_lights
-                    data:
-                      color_temp_kelvin: "{{ _cct_k | int }}"
-                  - delay: "00:00:01"
-                  - if:
-                      - condition: template
-                        value_template: "{{ _was_off | length > 0 }}"
-                    then:
-                      - action: light.turn_off
-                        target:
-                          entity_id: "{{ _was_off }}"
-              - conditions: "{{ _mode == 'rgb' }}"
-                sequence:
-                  - variables:
-                      _was_off: >-
-                        {{ expand(_lights) | selectattr('state','eq','off')
-                           | map(attribute='entity_id') | list }}
-                  - action: light.turn_on
-                    target:
-                      entity_id: !input bottom_hold_lights
-                    data:
-                      rgb_color: !input bottom_hold_rgb
-                  - delay: "00:00:01"
-                  - if:
-                      - condition: template
-                        value_template: "{{ _was_off | length > 0 }}"
-                    then:
-                      - action: light.turn_off
-                        target:
-                          entity_id: "{{ _was_off }}"
-              - conditions: "{{ _mode == 'brightness_cycle' }}"
-                sequence:
-                  - variables:
-                      _was_off: >-
-                        {{ expand(_lights) | selectattr('state','eq','off')
-                           | map(attribute='entity_id') | list }}
-                      _next_pct: >-
-                        {% set on_lights = expand(_lights) | selectattr('state','eq','on') | list %}
-                        {% set bri = on_lights[0].attributes.brightness | int
-                           if (on_lights and on_lights[0].attributes.brightness is not none)
-                           else 0 %}
-                        {% set p = bri * 100 // 255 %}
-                        {% if p < 30 %}60{% elif p < 80 %}100{% else %}20{% endif %}
-                  - action: light.turn_on
-                    target:
-                      entity_id: !input bottom_hold_lights
-                    data:
-                      brightness_pct: "{{ _next_pct | int }}"
-                  - delay: "00:00:01"
-                  - if:
-                      - condition: template
-                        value_template: "{{ _was_off | length > 0 }}"
-                    then:
-                      - action: light.turn_off
-                        target:
-                          entity_id: "{{ _was_off }}"
-              - conditions: "{{ _mode == 'custom' }}"
-                sequence: !input bottom_hold_custom
-            default: []
-    default: []
+          - action: light.toggle
+            target:
+              entity_id: "{{ p.swiatla }}"
+      - alias: Własna akcja – górny przycisk – kliknięcie
+        conditions: "{{ p.tryb == 'custom' and klikniecie == 'single_up' }}"
+        sequence: !input top_single_custom
+      - alias: Własna akcja – dolny przycisk – kliknięcie
+        conditions: "{{ p.tryb == 'custom' and klikniecie == 'single_down' }}"
+        sequence: !input bottom_single_custom
+      - alias: Własna akcja – dolny przycisk – podwójne kliknięcie
+        conditions: "{{ p.tryb == 'custom' and klikniecie == 'double_down' }}"
+        sequence: !input bottom_double_custom
+      - alias: Własna akcja – dolny przycisk – przytrzymanie
+        conditions: "{{ p.tryb == 'custom' and klikniecie == 'hold_down' }}"
+        sequence: !input bottom_hold_custom
+    default:
+      - alias: Zapamiętaj zgaszone światła i przygotuj ustawienie
+        variables:
+          byly_zgaszone: >-
+            {{ expand(p.swiatla) | selectattr('state', 'eq', 'off') | map(attribute='entity_id') | list }}
+          ustawienie: >-
+            {% if p.tryb == 'rgb' %}
+              {{ {'rgb_color': p.rgb} }}
+            {% elif p.tryb == 'cct' %}
+              {% set najcieplejsza = expand(p.swiatla) | map(attribute='attributes.min_color_temp_kelvin')
+                 | select('number') | list %}
+              {{ {'color_temp_kelvin': {
+                    'warm': najcieplejsza | min if najcieplejsza else 2000,
+                    'neutral': 4000,
+                    'cool': 5800
+                  }.get(p.biel, p.kelwiny | int(2700))} }}
+            {% else %}
+              {% set jasne = expand(p.swiatla) | selectattr('state', 'eq', 'on')
+                 | map(attribute='attributes.brightness') | select('number') | list %}
+              {% set teraz = (jasne | first | int) * 100 // 255 if jasne else 0 %}
+              {{ {'brightness_pct': 60 if teraz < 30 else 100 if teraz < 80 else 20} }}
+            {% endif %}
+      - alias: Ustaw światła (jedną komendą, jeśli podano grupę)
+        action: light.turn_on
+        target:
+          entity_id: "{{ p.grupa or p.swiatla }}"
+        data: "{{ ustawienie }}"
+      - if: "{{ byly_zgaszone | length > 0 }}"
+        then:
+          - delay:
+              seconds: 1
+          - alias: Zgaś te, które były zgaszone
+            action: light.turn_off
+            target:
+              entity_id: "{{ byly_zgaszone }}"

@@ -64,40 +64,62 @@ https://raw.githubusercontent.com/NatanE6/Bluprints/main/fan_cooling_presence.ya
 
 ### Aqara H2 EU WS-K07D (Zigbee2MQTT)
 
-A blueprint for the **Aqara H2 EU WS-K07D** wall switch, driven via Zigbee2MQTT MQTT messages.
+Controls lights from an **Aqara H2 EU** wall switch paired with Zigbee2MQTT. Zigbee2MQTT may list the switch as **WS-K07E**; both model numbers are supported.
 
-The switch has 4 physical actions: top single press, bottom single press, bottom double press, and bottom hold. Each action is independently configurable with one of 6 modes — all set directly in the Home Assistant UI without touching any YAML.
+#### Setup
 
-#### Supported modes (per button)
+1. **Pick the switch** from the list. If yours is not listed, leave the field empty and enter its MQTT topic (`zigbee2mqtt/NAME/action`).
+2. **Open a button section and choose what it does.** The form then shows only the settings that choice needs.
 
-| Mode | What it does |
-|------|-------------|
-| **Disabled** | No action |
-| **Toggle** | Toggle selected lights on/off |
-| **CCT Color** | Set color temperature (warm / neutral / cool / custom K) |
-| **RGB Color** | Set RGB color |
-| **Brightness Cycle** | Cycle through brightness levels: → 60% → 100% → 20% → … |
-| **Custom action** | Run any arbitrary HA action (raw action selector) |
+There are four buttons to set up: top click, bottom click, bottom double click and bottom hold.
 
-#### Was-on restore
+#### What a button can do
 
-CCT, RGB, and Brightness Cycle modes implement the **was-on restore pattern**: lights that were *off* before the button press are turned on briefly to apply the new color or brightness setting, then automatically turned off again after 1 second. Lights that were already on stay on with the new setting applied.
+| Choice | Settings shown | Result |
+|--------|----------------|--------|
+| **Nothing** | – | Ignores the button |
+| **Turn lights on / off** | Lights | Toggles the lights |
+| **Set white** | Lights, white, shared group | Warm, neutral (4000 K), cool (5800 K) or your own temperature. Warm is the warmest white your bulbs support |
+| **Set color** | Lights, color, shared group | Sets the color |
+| **Change brightness** | Lights, shared group | Steps through 20% → 60% → 100% |
+| **Custom action** | Action | Runs any Home Assistant action |
 
-This means you can set the scene color before turning the lights on — the switch remembers which lights should stay off.
+#### Lights that were off stay off
 
-#### CCT presets
+Changing the white, color or brightness also reaches lights that are off. They come on for one second to take the new setting, then turn off again. Lights that were on stay on.
 
-| Preset | Temperature |
-|--------|------------|
-| Warm | Dynamically reads `max_mireds` from your bulbs |
-| Neutral | 4000 K |
-| Cool | 5800 K |
-| Custom | Slider input (2000–6500 K) |
+#### Shared group: change several lamps at once
+
+If a button controls two or more lights, each gets its own command and they change one after another. To change them together:
+
+1. Create a group in Zigbee2MQTT with exactly the same bulbs.
+2. Keep the separate lights under **Lights** (`Światła`), so the blueprint knows which ones were off.
+3. Select the group under **Shared group** (`Wspólna grupa`).
+
+For **Turn lights on / off**, select the group directly under **Lights**.
+
+#### Zigbee2MQTT extension: plain turn-on
+
+*Optional. Only for bulbs that Zigbee2MQTT lists as model `TS0505B_1` (Tuya, some Lidl).*
+
+For these bulbs, Zigbee2MQTT adds a remembered brightness to every plain "on" command. When you turn on a group, all its bulbs end up at the same brightness, even if they were set differently before. The extension [`wlacz_bez_jasnosci.mjs`](./zigbee2mqtt/wlacz_bez_jasnosci.mjs) sends a plain "on" instead, so each bulb returns to its own brightness.
+
+A blueprint cannot install it for you:
+
+1. Copy the file to `external_extensions/` in your Zigbee2MQTT data folder. Create the folder if it does not exist.
+2. Restart Zigbee2MQTT.
+3. Check the log for `wlacz_bez_jasnosci: aktywne dla N zarowek TS0505B_1`, where N is the number of bulbs it covers.
+
+To remove it, delete the file and restart. Tested with Zigbee2MQTT 2.14.4.
 
 #### Requirements
 
-- Home Assistant **2024.6+** (blueprint `section` inputs)
-- **Zigbee2MQTT** with the device paired and publishing to an MQTT topic
+- Home Assistant **2026.11+**, needed to show and hide settings. On an older version, use the [previous version](https://github.com/NatanE6/Bluprints/blob/964b75a32d6e213c89e4cbc63d6593092a65924d/Aqara_H2_EU_WS-K07D.yaml) of the blueprint.
+- **Zigbee2MQTT** with the switch paired. Picking the switch from the list needs the default `zigbee2mqtt` base topic and a switch name without `/`; otherwise enter the topic by hand.
+
+#### Updating from the previous version
+
+Re-import the blueprint. Existing automations keep working, because no setting was renamed. Picking the switch from the list and the shared group are new and optional.
 
 #### Import
 
